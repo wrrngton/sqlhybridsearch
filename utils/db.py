@@ -54,15 +54,13 @@ def create_vector_table(conn):
         doc_tuple = (doc["id"], embeddings[i])
         docs_with_embeddings.append(doc_tuple)
 
-    cur.execute("CREATE VIRTUAL TABLE vec_table USING vec0(embedding float[384])")
+    cur.execute("CREATE VIRTUAL TABLE IF NOT EXISTS vec_table USING vec0(id INTEGER PRIMARY KEY, embedding float[384])")
 
     with conn:
         for doc in docs_with_embeddings:
-            conn.execute("INSERT INTO vec_table(rowid, embedding) VALUES(?, ?)",
+            conn.execute("INSERT INTO vec_table(id, embedding) VALUES(?, ?)",
                         [doc[0], serialize_float32(doc[1])]
                        )
-    # for doc in documents:
-    #     embedding = model.encode()
 
 
 
