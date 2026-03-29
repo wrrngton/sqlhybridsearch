@@ -1,23 +1,30 @@
 import sqlite3
-
-import sqlite_vec
-from sentence_transformers import SentenceTransformer
 from sqlite_vec import serialize_float32
+from sentence_transformers import SentenceTransformer
 
-from utils.rrf import rrf
+def rrf(kw_results: list, vec_results: list) -> list[float]:
+    k = 60
+    rrf_scores = {}
 
-model = SentenceTransformer("all-MiniLM-L6-v2")
+    kw_ranks = {d["id"]: i + 1 for i, d in enumerate(kw_results)}
+    vec_ranks = {d["id"]: i + 1 for i, d in enumerate(vec_results)}
+    vec_kw_union = kw_ranks | vec_ranks.keys()
 
+    for doc in vec_kw_union:
+        score = 0
 
-def search(query: str, limit: int, conn) -> list[dict]:
-    # Vector results
-    conn.enable_load_extension(True)
-    sqlite_vec.load(conn)
-    conn.enable_load_extension(False)
+        if doc in kw_ranks:
+            score += 1 / (k + kw_ranks[doc])
 
-    query_embedding = model.encode(query)
-    cur = conn.cursor()
+        if doc in vec_ranks:
+            score += 1 / (k + vec_ranks[doc])
 
+        rrf_scores[doc] = score
+
+    final_scores = sorted(rrf_scores.items(), key=lambda x: x[1], reverse=True)
+    return final_scores
+
+def search(query: str, limit: int, conn: sqlite3.Connection, model: SentenceTransformer) -> list[dict]:
     # Keyword results
     cur = conn.cursor()
     cur.row_factory = sqlite3.Row
@@ -36,11 +43,7 @@ def search(query: str, limit: int, conn) -> list[dict]:
         (safe_query, limit),
     ).fetchall()
 
-    # Vector results
-    conn.enable_load_extension(True)
-    sqlite_vec.load(conn)
-    conn.enable_load_extension(False)
-
+   # Vector results
     query_embedding = model.encode(query)
     vector_results = cur.execute(
         """
@@ -59,12 +62,12 @@ def search(query: str, limit: int, conn) -> list[dict]:
     kw_results_as_dict = [dict(row) for row in kw_results]
     vector_results_as_dict = [dict(row) for row in vector_results]
 
-    rrf_ranked_docs = rrf(kw_results, vector_results)
-
+    final_rankings = rrf(kw_results_as_dict, vector_results_as_dict)
+    
     final_results = []
     temp_id_store = []
 
-    for item in rrf_ranked_docs:
+    for item in final_rankings:
         doc_id = item[0]
         rrf_score = item[1]
         new_dict = {
