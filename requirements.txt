@@ -1,0 +1,2 @@
+sentence_transformers==5.3.0
+sqlite_vec==0.1.7
